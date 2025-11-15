@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>상식 퀴즈 앱</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5484135271892898"
+     crossorigin="anonymous"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #f1f5f9; /* slate-100 */
+            --text-color: #1e293b; /* slate-800 */
+            --card-bg-color: #ffffff;
+            --subtext-color: #64748b; /* slate-500 */
+            --border-color: #e2e8f0; /* slate-200 */
+            --button-text-color: #334155; /* slate-700 */
+        }
+        html.dark {
+            --bg-color: #0f172a; /* slate-900 */
+            --text-color: #f1f5f9; /* slate-100 */
+            --card-bg-color: #1e293b; /* slate-800 */
+            --subtext-color: #94a3b8; /* slate-400 */
+            --border-color: #334155; /* slate-700 */
+            --button-text-color: #cbd5e1; /* slate-300 */
+        }
+        body { 
+            font-family: 'Noto Sans KR', sans-serif; 
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            transition: background-color 0.3s, color 0.3s;
+        }
+        .card { background-color: var(--card-bg-color); }
+        .subtext { color: var(--subtext-color); }
+        .border-custom { border-color: var(--border-color); }
+        .button-custom { color: var(--button-text-color); }
+
+        .hidden { display: none; }
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        .option-btn.correct { background-color: #22c55e; color: white; border-color: #16a34a; }
+        .option-btn.incorrect { background-color: #ef4444; color: white; border-color: #dc2626; }
+        @keyframes bounce { 0%, 20%, 50%, 80%, 100% { transform: translateY(0); } 40% { transform: translateY(-15px); } 60% { transform: translateY(-7px); } }
+        .speech-bubble { position: relative; background: var(--bg-color); border-radius: .4em; }
+        .speech-bubble:after { content: ''; position: absolute; left: 0; top: 50%; width: 0; height: 0; border: 20px solid transparent; border-right-color: var(--bg-color); border-left: 0; border-bottom: 0; margin-top: -10px; margin-left: -20px; }
+        @keyframes time-penalty-flash {
+            50% { color: #f87171; /* red-400 */ transform: scale(1.1); }
+        }
+        .time-penalty {
+            animation: time-penalty-flash 0.4s ease-in-out;
+        }
+    </style>
+
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <!-- 배경음악 플레이어: audio/background.mp3 파일을 폴더에 추가해주세요. -->
+    <audio id="bgm" loop src="audio/background.mp3"></audio>
+
+    <div id="loading-spinner" class="fixed inset-0 bg-white bg-opacity-75 flex items-center justify-center z-50 hidden"><div class="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-blue-500"></div></div>
+
+    <!-- 1. 메인 화면 -->
+    <div id="main-screen" class="w-full max-w-md mx-auto text-center">
+        <header class="mb-8">
+            <h1 class="text-5xl font-bold tracking-tight">상식 퀴즈 앱</h1>
+            <p class="subtext mt-2">매일매일 성장하는 지식의 즐거움</p>
+        </header>
+        <div class="mb-8 p-4 card rounded-2xl shadow-md border border-custom">
+            <div class="flex items-center justify-center mt-2">
+                <div id="main-title-display" class="text-sm font-semibold bg-sky-500 text-white px-2 py-0.5 rounded-full mr-2"></div>
+                <div id="main-nickname-display" class="font-bold text-lg"></div>
+                <div id="main-level-display" class="ml-2 text-sm font-semibold bg-yellow-400 text-white px-2 py-0.5 rounded-full">Lv. 1</div>
+            </div>
+            <!-- 경험치 바 추가 -->
+            <div class="mt-3 px-4">
+                <div class="w-full bg-gray-200 dark:bg-slate-600 rounded-full h-4">
+                    <div id="xp-bar" class="bg-gradient-to-r from-green-400 to-blue-500 h-4 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <div id="xp-text" class="text-xs subtext mt-1 text-right">0 / 100 XP</div>
+            </div>
+        </div>
+        <main class="space-y-4">
+            <button id="start-quiz-menu-btn" class="main-btn w-full bg-blue-500 text-white font-bold py-4 px-6 rounded-lg shadow-lg hover:bg-blue-600 text-xl">퀴즈 시작 🚀</button>
+            <!-- 퀴즈 모드 선택 컨테이너 (기본 숨김) -->
+            <div id="quiz-mode-container" class="hidden space-y-3 p-4 bg-slate-200 dark:bg-slate-800 rounded-lg transition-all">
+                <button id="daily-quiz-btn" class="main-btn w-full bg-green-500 text-white font-bold py-3 px-6 rounded-lg shadow-md hover:bg-green-600">오늘의 퀴즈 📅</button>
+                <button id="ox-quiz-btn" class="main-btn w-full bg-orange-500 text-white font-bold py-3 px-6 rounded-lg shadow-md hover:bg-orange-600">OX 스피드 퀴즈 ⚡</button>
+                <button id="theme-select-btn" class="main-btn w-full bg-cyan-500 text-white font-bold py-3 px-6 rounded-lg shadow-md hover:bg-cyan-600">테마별 퀴즈 📚</button>
+                <button id="notes-btn" class="main-btn w-full bg-purple-500 text-white font-bold py-3 px-6 rounded-lg shadow-md hover:bg-purple-600">오답노트 다시 풀기 ✍️</button>
+            </div>
+            <button id="mypage-btn" class="main-btn w-full card button-custom font-bold py-3 px-6 rounded-lg shadow-md hover:bg-slate-200">마이페이지 👤</button>
+            <button id="settings-btn" class="main-btn w-full card button-custom font-bold py-3 px-6 rounded-lg shadow-md hover:bg-slate-200">설정 ⚙️</button>
+        </main>
+    </div>
+
+    <!-- 2. 퀴즈 진행 화면 -->
+    <div id="quiz-screen" class="card rounded-2xl shadow-xl p-6 md:p-8 w-full max-w-2xl hidden">
+        <div class="flex items-center mb-4">
+            <button id="home-btn" class="text-slate-400 hover:text-slate-600 mr-4 p-1"><svg xmlns="http://www.w3.org/2000/svg" class="h-7 w-7" viewBox="0 0 20 20" fill="currentColor"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z" /></svg></button>
+            <div id="progress-container" class="w-full">
+                <div class="flex justify-between items-center mb-1"><span id="quiz-theme-title" class="text-base font-medium text-blue-500"></span><span id="progress-text" class="text-sm font-medium text-blue-500"></span></div>
+                <div class="w-full bg-gray-200 rounded-full h-2.5"><div id="progress-bar" class="bg-blue-600 h-2.5 rounded-full" style="width: 0%"></div></div>
+            </div>
+        </div>
+        <div id="quiz-container"><h2 id="question" class="text-2xl md:text-3xl font-bold my-6 min-h-[100px]"></h2><div id="options-container" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div></div>
+        <!-- 해설 및 북마크 컨테이너 (정답/오답 선택 후 표시) -->
+        <div id="explanation-wrapper" class="hidden mt-6">
+            <div id="answer-feedback" class="text-xl font-bold mb-2"></div>
+            <div class="p-4 rounded-lg border border-custom bg-slate-50 dark:bg-slate-900">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <h3 class="font-bold text-lg mb-2">해설</h3>
+                        <p id="explanation-text" class="subtext"></p>
+                    </div>
+                    <button id="bookmark-btn" class="text-2xl p-1 text-slate-400 hover:text-yellow-400 transition-colors">☆</button>
+                </div>
+            </div>
+            <div class="mt-6 text-right"><button id="next-btn" class="bg-blue-500 text-white font-bold py-2 px-8 rounded-lg hover:bg-blue-600">다음</button></div>
+        </div>
+        <div id="result-container" class="text-center hidden">
+            <h2 id="result-title" class="text-4xl font-bold my-6">퀴즈 완료!</h2>
+            <p id="result-message" class="text-xl subtext mb-8">총 <span id="total-questions" class="font-bold">0</span>문제 중 <span id="score" class="font-bold text-blue-500">0</span>개를 맞히셨습니다!</p>
+            <button id="restart-btn" class="bg-blue-500 text-white font-bold py-3 px-8 rounded-lg shadow-lg hover:bg-blue-600">다시 풀기</button>
+        </div>
+    </div>
+
+    <!-- 4. 기타 모달 창들 -->
+    <div id="theme-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center p-4 fade-in"><div class="card rounded-2xl shadow-2xl p-8 w-full max-w-sm text-center"><h2 class="text-2xl font-bold mb-6">테마별 퀴즈 선택</h2><div class="space-y-3 max-h-80 overflow-y-auto"><button data-theme="finance" class="theme-btn w-full bg-cyan-500 text-white py-3 rounded-lg hover:bg-cyan-600">금융/경제 💰</button><button data-theme="art" class="theme-btn w-full bg-amber-400 text-white py-3 rounded-lg hover:bg-amber-500">미술 🎨</button><button data-theme="history" class="theme-btn w-full bg-teal-500 text-white py-3 rounded-lg hover:bg-teal-600">세계사 🌍</button><button data-theme="korean" class="theme-btn w-full bg-purple-500 text-white py-3 rounded-lg hover:bg-purple-600">우리말 겨루기 🇰🇷</button><button data-theme="capitals" class="theme-btn w-full bg-indigo-500 text-white py-3 rounded-lg hover:bg-indigo-600">세계 수도 맞히기 🗺️</button><button data-theme="idioms" class="theme-btn w-full bg-red-500 text-white py-3 rounded-lg hover:bg-red-600">사자성어 📖</button><button data-theme="proverbs" class="theme-btn w-full bg-lime-500 text-white py-3 rounded-lg hover:bg-lime-600">속담 빈칸 ✍️</button></div><button class="modal-close-btn mt-8 bg-slate-200 button-custom py-2 px-6 rounded-lg hover:bg-slate-300">닫기</button></div></div>
+    <div id="notes-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center p-4 fade-in"><div class="card rounded-2xl shadow-2xl p-8 w-full max-w-md"><h2 class="text-2xl font-bold mb-4 text-center">오답노트</h2><div id="notes-content" class="subtext mb-6 max-h-80 overflow-y-auto p-1"></div><div class="flex justify-center space-x-4"><button id="retry-notes-btn" class="bg-green-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-green-600 disabled:bg-gray-400 disabled:cursor-not-allowed">다시 도전!</button><button class="modal-close-btn bg-slate-200 button-custom py-2 px-6 rounded-lg hover:bg-slate-300">닫기</button></div></div></div>
+    <div id="settings-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center p-4 fade-in">
+    <div class="card rounded-2xl shadow-2xl p-8 w-full max-w-sm">
+        <h2 class="text-2xl font-bold mb-6 text-center">설정</h2>
+        <div class="space-y-6">
+            <div class="flex items-center justify-between">
+                <span class="font-medium">다크 모드</span>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="dark-mode-toggle" class="sr-only peer">
+                    <div class="w-11 h-6 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                </label>
+            </div>
+            <div>
+                <span class="font-medium">글자 크기</span>
+                <div id="font-size-controls" class="flex justify-between mt-2 rounded-lg bg-sky-100 dark:bg-slate-700 p-1">
+                    <button data-size="sm" class="w-full rounded-md py-1">작게</button>
+                    <button data-size="base" class="w-full rounded-md py-1">보통</button>
+                    <button data-size="lg" class="w-full rounded-md py-1">크게</button>
+                </div>
+            </div>
+            <div class="flex items-center justify-between">
+                <span class="font-medium">배경음악</span>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="bgm-toggle" class="sr-only peer" checked>
+                    <div class="w-11 h-6 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                </label>
+            </div>
+            <div class="flex items-center justify-between">
+                <span class="font-medium">효과음</span>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="sound-toggle" class="sr-only peer" checked>
+                    <div class="w-11 h-6 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                </label>
+            </div>
+        </div>
+        <div class="text-center">
+            <button class="modal-close-btn mt-8 bg-slate-200 button-custom py-2 px-6 rounded-lg hover:bg-slate-300">닫기</button>
+        </div>
+    </div>
+</div>
+    <!-- 마이페이지 모달 -->
+<div id="mypage-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center p-4 fade-in">
+    <div class="card rounded-2xl shadow-2xl p-8 w-full max-w-md">
+        <h2 class="text-2xl font-bold mb-6 text-center">마이페이지</h2>
+        
+        <!-- 닉네임 수정 -->
+        <div class="mb-6">
+            <h3 class="font-bold text-lg mb-2">닉네임 수정</h3>
+            <div class="flex space-x-2">
+                <input type="text" id="nickname-input" class="flex-1 min-w-0 p-2 border border-custom rounded-lg bg-slate-100 dark:bg-slate-700" maxlength="10">
+                <button id="nickname-save-btn" class="flex-shrink-0 bg-blue-500 text-white font-bold px-4 rounded-lg hover:bg-blue-600">저장</button>
+            </div>
+        </div>
+
+        <!-- 칭호 관리 -->
+        <div class="mb-6">
+            <h3 class="font-bold text-lg mb-2">🎖️ 칭호 관리</h3>
+            <div id="title-list" class="space-y-2 max-h-40 overflow-y-auto p-2 rounded-lg bg-slate-100 dark:bg-slate-900"></div>
+        </div>
+
+        <!-- 북마크 모아보기 -->
+        <div class="mb-6">
+            <button id="show-bookmarks-btn" class="w-full card button-custom font-bold py-3 px-6 rounded-lg shadow-md hover:bg-slate-200">⭐ 북마크 모아보기</button>
+        </div>
+
+        <div class="text-center"><button class="modal-close-btn mt-4 bg-slate-200 button-custom py-2 px-6 rounded-lg hover:bg-slate-300">닫기</button></div>
+    </div>
+</div>
+
+<!-- 북마크 모달 -->
+<div id="bookmark-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center p-4 fade-in">
+    <div class="card rounded-2xl shadow-2xl p-8 w-full max-w-md">
+        <h2 class="text-2xl font-bold mb-4 text-center">⭐ 북마크</h2>
+        <div id="bookmark-content" class="subtext mb-6 max-h-96 overflow-y-auto p-1"></div>
+        <div class="text-center"><button class="modal-close-btn bg-slate-200 button-custom py-2 px-6 rounded-lg hover:bg-slate-300">닫기</button></div>
+    </div>
+</div>
+
+    <!-- 5. 챕터 선택 모달 -->
+    <div id="chapter-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center p-4 fade-in">
+        <div class="card rounded-2xl shadow-2xl p-8 w-full max-w-sm text-center">
+            <h2 class="text-2xl font-bold mb-6">챕터 선택</h2>
+            <div id="chapter-list" class="space-y-3 max-h-80 overflow-y-auto"></div>
+            <button class="modal-close-btn mt-8 bg-slate-200 button-custom py-2 px-6 rounded-lg hover:bg-slate-300">닫기</button>
+        </div>
+    </div>
+
+    <script>
+        const quizInfo = {
+            finance: { title: "금융/경제 💰", file: "data/finance.json" },
+            art: { title: "미술 🎨", file: "data/art.json" },
+            history: { title: "세계사 🌍", file: "data/history.json" },
+            korean: { title: "우리말 겨루기 🇰🇷", file: "data/korean.json" },
+            capitals: { title: "세계 수도 맞히기 🗺️", file: "data/capitals.json" },
+            idioms: { title: "사자성어 📖", file: "data/idioms.json" },
+            proverbs: { title: "속담 빈칸 ✍️", file: "data/proverbs.json" }
+        };
+
+        const titleInfo = {
+            1: { name: '새싹 지식인 🌱', description: '이제 막 상식의 세계에 발을 들인 탐험가' },
+            5: { name: '꼬마 탐정 🔎', description: '호기심을 가지고 정답을 찾아 나서는 단계' },
+            10: { name: '슬기로운 학생 🧑‍🎓', description: '꾸준히 지식을 쌓아가는 성실한 노력가' },
+            20: { name: '상식 애호가 ❤️', description: '퀴즈 푸는 것을 진심으로 즐기기 시작한 열정가' },
+            30: { name: '척척학사 🧠', description: '웬만한 문제는 막힘없이 풀어내는 실력자' },
+            40: { name: '유식한 방랑자 🗺️', description: '다양한 분야의 지식을 섭렵한 모험가' },
+            50: { name: '만물박사 👓', description: '모르는 것이 거의 없는 지식의 대가' },
+            60: { name: '지식의 지배자 👑', description: '퀴즈 세계를 정복한 절대 강자' },
+            70: { name: '살아있는 사전 📚', description: '걸어 다니는 백과사전' },
+            80: { name: '퀴즈의 신 ✨', description: '경지에 오른 전설적인 존재' }
+        };
+
+        const randomNicknames = [
+            '찍신강림', '상식은거들뿐', '물음표살인마', '오답처리반', 
+            '알면서도모르는척', '알쓸신잡러', '지식방랑자', '위키피디아',
+            '나는야척척박사', '퀴즈중독', '정답수집가', '뇌섹남녀'
+        ];
+
+        // 더 이상 사용하지 않는 petInfo 객체는 삭제합니다.
+        // const petInfo = { ... };
+
+        const clickSound = new Tone.Synth({ oscillator: { type: "sine" }, envelope: { attack: 0.005, decay: 0.1, sustain: 0, release: 0.1 } }).toDestination();
+        const correctSound = new Tone.Synth({ oscillator: { type: "sine" }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.2 } }).toDestination();
+        const incorrectSound = new Tone.Synth({ oscillator: { type: "triangle" }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.2 } }).toDestination();
+
+        let isBgmInitialized = false;
+
+        function manageBgm() {
+            const bgm = document.getElementById('bgm');
+            if (!bgm) return;
+            if (gameState.settings.bgmEnabled) {
+                const playPromise = bgm.play();
+                if (playPromise !== undefined) {
+                    playPromise.catch(error => {
+                        console.log("BGM 자동 재생이 차단되었습니다. 사용자 클릭 후 재생됩니다.");
+                    });
+                }
+            } else {
+                bgm.pause();
+            }
+        }
+
+        let gameState = {
+            nickname: '',
+            level: 1,
+            xp: 0,
+            maxXp: 100,
+            settings: { darkMode: false, fontSize: "base", soundEnabled: true, bgmEnabled: true, representativeTitle: 1 },
+            dailyQuiz: { date: null, questions: [] },
+            incorrectQuizzes: [],
+            bookmarkedQuizzes: []
+        };
+        
+        // 전역 상태 변수
+        let currentQuizData = [], currentQuizIndex = 0, score = 0;
+        let answerSelected = false;
+
+        const mainScreen = document.getElementById('main-screen');
+        const quizScreen = document.getElementById('quiz-screen');
+        const loadingSpinner = document.getElementById('loading-spinner');
+        const quizContainer = document.getElementById('quiz-container');
+        const questionEl = document.getElementById('question');
+        const optionsContainer = document.getElementById('options-container');
+        const explanationWrapper = document.getElementById('explanation-wrapper');
+        const explanationTextEl = document.getElementById('explanation-text');
+        const nextBtn = document.getElementById('next-btn');
+        const progressBar = document.getElementById('progress-bar');
+        const progressText = document.getElementById('progress-text');
+        const resultContainer = document.getElementById('result-container');
+        const scoreEl = document.getElementById('score');
+        const totalQuestionsEl = document.getElementById('total-questions');
+        const restartBtn = document.getElementById('restart-btn');
+        const homeBtn = document.getElementById('home-btn');
+        const quizThemeTitle = document.getElementById('quiz-theme-title');
+        const notesContent = document.getElementById('notes-content');
+        const answerFeedback = document.getElementById('answer-feedback');
+        const bookmarkBtn = document.getElementById('bookmark-btn');
+        
+
+        function saveGameState() { localStorage.setItem('quizGameState', JSON.stringify(gameState)); }
+
+        function loadGameState() {
+            const savedState = localStorage.getItem('quizGameState');
+            if (savedState) {
+                try {
+                    const parsedState = JSON.parse(savedState);
+                    gameState.nickname = parsedState.nickname || randomNicknames[Math.floor(Math.random() * randomNicknames.length)];
+                    gameState.level = parsedState.level || 1;
+                    gameState.xp = parsedState.xp || 0;
+                    gameState.maxXp = parsedState.maxXp || 100;
+                    if (parsedState.settings) gameState.settings = { ...gameState.settings, ...parsedState.settings };
+                    gameState.dailyQuiz = parsedState.dailyQuiz || { date: null, questions: [] };
+                    gameState.incorrectQuizzes = parsedState.incorrectQuizzes || [];
+                } catch (e) {
+                    console.error("저장된 게임 상태를 불러오는 데 실패했습니다:", e);
+                    localStorage.removeItem('quizGameState');
+                }
+            }
+        }
+
+        function applySettings() {
+            document.documentElement.classList.toggle('dark', gameState.settings.darkMode);
+            document.body.classList.remove('text-sm', 'text-base', 'text-lg');
+            document.body.classList.add(`text-${gameState.settings.fontSize}`);
+            
+            const darkModeToggle = document.getElementById('dark-mode-toggle');
+            if(darkModeToggle) darkModeToggle.checked = gameState.settings.darkMode;
+
+            const soundToggle = document.getElementById('sound-toggle');
+            if(soundToggle) soundToggle.checked = gameState.settings.soundEnabled;
+
+            const bgmToggle = document.getElementById('bgm-toggle');
+            if(bgmToggle) bgmToggle.checked = gameState.settings.bgmEnabled;
+
+            const fontSizeControls = document.getElementById('font-size-controls');
+            if(fontSizeControls) {
+                [...fontSizeControls.children].forEach(btn => {
+                    btn.classList.toggle('bg-blue-500', btn.dataset.size === gameState.settings.fontSize);
+                    btn.classList.toggle('text-white', btn.dataset.size === gameState.settings.fontSize);
+                });
+            }
+        }
+
+        function updateMainUI() {
+            const currentTitleKey = gameState.settings.representativeTitle;
+            const currentTitle = getTitleByLevel(gameState.level); // 현재 레벨에 맞는 기본 칭호
+            const titleText = titleInfo[currentTitleKey]?.name || currentTitle.name;
+
+            document.getElementById('main-title-display').innerText = titleText;
+            document.getElementById('main-nickname-display').innerText = gameState.nickname;
+
+            updateLevelAndXpUI();
+        }
+
+        function updateLevelAndXpUI() {
+            const levelDisplay = document.getElementById('main-level-display');
+            if (levelDisplay) {
+                levelDisplay.innerText = `Lv. ${gameState.level}`;
+            }
+
+            const xpPercentage = (gameState.xp / gameState.maxXp) * 100;
+            document.getElementById('xp-bar').style.width = `${xpPercentage}%`;
+            document.getElementById('xp-text').innerText = `${gameState.xp} / ${gameState.maxXp} XP`;
+        }
+
+        function addXp(amount) {
+            gameState.xp += amount;
+            if (gameState.xp >= gameState.maxXp) {
+                gameState.level++;
+                gameState.xp -= gameState.maxXp;
+                gameState.maxXp = Math.floor(gameState.maxXp * 1.2); // 다음 레벨업에 필요한 경험치 증가
+                // 레벨업 시각적 효과 (예: 레벨 태그 반짝임)
+                document.getElementById('main-level-display').classList.add('animate-pulse');
+                setTimeout(() => document.getElementById('main-level-display').classList.remove('animate-pulse'), 1500);
+            }
+            updateLevelAndXpUI();
+        }
+
+        function getTitleByLevel(level) {
+            let currentTitle = titleInfo[1]; // 기본 칭호
+            let currentTitleLevel = 1;
+            for (const levelKey in titleInfo) {
+                if (level >= levelKey && levelKey >= currentTitleLevel) {
+                    currentTitle = titleInfo[levelKey];
+                    currentTitleLevel = levelKey;
+                }
+            }
+            return currentTitle;
+        }
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function showScreen(screenId) {
+            mainScreen.classList.add('hidden');
+            quizScreen.classList.add('hidden');
+            document.getElementById(screenId).classList.remove('hidden');
+        }
+        
+// 퀴즈 시작을 위한 중앙 집중식 함수
+function initializeQuiz(mode, data, options = {}) {
+    currentQuizData = shuffleArray([...data]); // 원본 데이터 보존을 위해 복사본을 섞음
+    currentQuizIndex = 0;
+    score = 0;
+
+    // UI 초기화 및 설정
+    quizContainer.classList.remove('hidden');
+    explanationWrapper.classList.add('hidden');
+    resultContainer.classList.add('hidden');
+    restartBtn.classList.remove('hidden'); // 다시 풀기 버튼 기본적으로 표시
+
+    switch(mode) {
+        case 'daily':
+            quizThemeTitle.innerText = "오늘의 퀴즈 ✨";
+            quizThemeTitle.dataset.themeKey = "daily";
+            break;
+        case 'review':
+            quizThemeTitle.innerText = "오답 복습 퀴즈 🧐";
+            quizThemeTitle.dataset.themeKey = "review";
+            break;
+        case 'theme':
+            quizThemeTitle.innerText = `${quizInfo[options.themeKey].title} - ${options.chapterName}`;
+            quizThemeTitle.dataset.themeKey = options.themeKey;
+            quizThemeTitle.dataset.chapterName = options.chapterName; // 재시작을 위해 챕터 이름 저장
+            break;
+        case 'ox':
+            quizThemeTitle.innerText = "OX 스피드 퀴즈 ⚡";
+            quizThemeTitle.dataset.themeKey = "ox";
+            break;
+    }
+
+    loadQuiz();
+    showScreen('quiz-screen');
+}
+
+// 오늘의 퀴즈 시작 함수 (캐싱 기능 포함)
+async function startDailyQuiz() {
+    loadingSpinner.classList.remove('hidden');
+    const today = new Date().toISOString().split('T')[0];
+
+    // 1. 캐시 확인
+    if (gameState.dailyQuiz.date === today && gameState.dailyQuiz.questions.length > 0) {
+        initializeQuiz('daily', gameState.dailyQuiz.questions);
+        loadingSpinner.classList.add('hidden');
+        return;
+    }
+
+    // 2. 캐시 없으면 API 호출
+    try {
+        const response = await fetch('/api/daily-quiz');
+        if (!response.ok) throw new Error(`API Error: ${response.status}`);
+        const newQuizzes = await response.json();
+
+        gameState.dailyQuiz = { date: today, questions: newQuizzes };
+        saveGameState();
+        initializeQuiz('daily', newQuizzes);
+    } catch (error) {
+        console.error("오늘의 퀴즈 로딩 실패:", error);
+        alert("AI 퀴즈를 불러오는 데 실패했습니다. 잠시 후 다시 시도해주세요.");
+    } finally {
+        loadingSpinner.classList.add('hidden');
+    }
+}
+
+// 챕터별 퀴즈 시작 함수
+function startQuizWithChapter(quizArr, themeKey, chapterName) {
+    initializeQuiz('theme', quizArr, { themeKey, chapterName });
+}
+
+        function loadQuiz() {
+            answerSelected = false;
+            const currentQuiz = currentQuizData[currentQuizIndex];
+            if (!currentQuiz) { // 타임어택 중 문제가 다 떨어졌을 경우
+                return;
+            }
+            questionEl.innerText = currentQuiz.question;
+            optionsContainer.innerHTML = "";
+            
+            // OX 퀴즈인지 4지선다인지 확인
+            const options = currentQuiz.options ? shuffleArray([...currentQuiz.options]) : ["O", "X"];
+
+            options.forEach(optionText => {
+                const button = document.createElement('button');
+                button.innerText = optionText;
+                button.classList.add('option-btn', 'w-full', 'p-4', 'border', 'border-custom', 'rounded-lg', 'text-left', 'transition', 'hover:bg-slate-200', 'dark:hover:bg-slate-700');
+                button.addEventListener('click', () => selectAnswer(button, optionText));
+                optionsContainer.appendChild(button);
+            });
+
+            progressText.innerText = `${currentQuizIndex + 1} / ${currentQuizData.length}`;
+            progressBar.style.width = `${((currentQuizIndex + 1) / currentQuizData.length) * 100}%`;
+        }
+
+        function selectAnswer(button, selectedOption) {
+            if (answerSelected) return;
+            answerSelected = true;
+            
+            const currentQuiz = currentQuizData[currentQuizIndex];
+            const isCorrect = selectedOption === currentQuiz.answer;
+            const quizMode = quizThemeTitle.dataset.themeKey;
+
+            if (isCorrect) {
+                score++;
+                addXp(10); // 정답 시 10 XP 획득
+                button.classList.add('correct');
+                if(gameState.settings.soundEnabled) correctSound.triggerAttackRelease("C5", "0.2");
+                answerFeedback.innerText = "정답입니다!";
+                answerFeedback.className = 'text-xl font-bold mb-2 text-green-500';
+
+                if (quizMode === 'review') {
+                    const originalIndex = gameState.incorrectQuizzes.findIndex(q => q.question === currentQuiz.question);
+                    if (originalIndex > -1) {
+                        gameState.incorrectQuizzes.splice(originalIndex, 1);
+                    }
+                }
+            } else {
+                button.classList.add('incorrect');
+                if(gameState.settings.soundEnabled) incorrectSound.triggerAttackRelease("C3", "0.2");
+                answerFeedback.innerText = "오답입니다!";
+                answerFeedback.className = 'text-xl font-bold mb-2 text-red-500';
+
+                if (quizMode !== 'review' && !gameState.incorrectQuizzes.some(q => q.question === currentQuiz.question)) {
+                    gameState.incorrectQuizzes.push(currentQuiz);
+                }
+                Array.from(optionsContainer.children).forEach(btn => {
+                    if (btn.innerText === currentQuiz.answer) btn.classList.add('correct');
+                });
+            }
+
+            Array.from(optionsContainer.children).forEach(btn => {
+                btn.disabled = true;
+                btn.classList.add('cursor-not-allowed');
+            });
+            
+            // 북마크 상태 업데이트
+            updateBookmarkButtonState(currentQuiz);
+
+            // 해설 표시
+            explanationTextEl.innerText = currentQuiz.explanation;
+            explanationWrapper.classList.remove('hidden');
+        }
+
+        function showResults() {
+            saveGameState();
+            resultContainer.classList.remove('hidden');
+            quizContainer.classList.add('hidden');
+            explanationWrapper.classList.add('hidden');
+            
+            const resultTitle = document.getElementById('result-title');
+            const resultMessage = document.getElementById('result-message');
+            resultTitle.innerText = "퀴즈 완료!";
+            resultMessage.innerHTML = `총 <span id="total-questions" class="font-bold">${currentQuizData.length}</span>문제 중 <span id="score" class="font-bold text-blue-500">${score}</span>개를 맞히셨습니다!`;
+            restartBtn.classList.remove('hidden');
+        }
+        
+        async function startOXQuiz() {
+            loadingSpinner.classList.remove('hidden');
+            try {
+                const response = await fetch('data/ox_quiz.json');
+                if (!response.ok) throw new Error('OX 퀴즈 데이터를 불러올 수 없습니다.');
+                const allOxQuizzes = await response.json();
+                initializeQuiz('ox', allOxQuizzes);
+            } catch (error) {
+                console.error("OX 퀴즈 시작 오류:", error);
+                alert(error.message);
+            } finally {
+                loadingSpinner.classList.add('hidden');
+            }
+        }
+
+        function showNotes() {
+            const retryBtn = document.getElementById('retry-notes-btn');
+            if (gameState.incorrectQuizzes.length === 0) {
+                notesContent.innerHTML = '<p class="text-center">아직 틀린 문제가 없습니다. 훌륭해요!</p>';
+                retryBtn.disabled = true;
+            } else {
+                notesContent.innerHTML = gameState.incorrectQuizzes.map((q, index) => `
+                    <div class="relative mb-2 p-3 bg-slate-50 dark:bg-slate-700 rounded group">
+                        <p class="font-bold pr-8">${index + 1}. ${q.question}</p>
+                        <p class="text-sm text-green-600">정답: ${q.answer}</p>
+                        <button class="delete-note-btn absolute top-1/2 right-2 -translate-y-1/2 text-red-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition" data-index="${index}">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                        </button>
+                    </div>
+                `).join('');
+                retryBtn.disabled = false;
+            }
+        }
+
+        function toggleBookmark(quiz) {
+            const index = gameState.bookmarkedQuizzes.findIndex(b => b.question === quiz.question);
+            if (index > -1) {
+                gameState.bookmarkedQuizzes.splice(index, 1);
+            } else {
+                gameState.bookmarkedQuizzes.push(quiz);
+            }
+            saveGameState();
+            updateBookmarkButtonState(quiz);
+        }
+
+        function updateBookmarkButtonState(quiz) {
+            const isBookmarked = gameState.bookmarkedQuizzes.some(b => b.question === quiz.question);
+            if (isBookmarked) {
+                bookmarkBtn.innerHTML = '★';
+                bookmarkBtn.classList.add('text-yellow-400');
+            } else {
+                bookmarkBtn.innerHTML = '☆';
+                bookmarkBtn.classList.remove('text-yellow-400');
+            }
+        }
+
+        function showBookmarks() {
+            const container = document.getElementById('bookmark-content');
+            if (!gameState.bookmarkedQuizzes || gameState.bookmarkedQuizzes.length === 0) {
+                container.innerHTML = '<p class="text-center">북마크한 문제가 없습니다.</p>';
+            } else {
+                container.innerHTML = gameState.bookmarkedQuizzes.map((q, index) => `
+                    <div class="mb-4 p-3 bg-slate-50 dark:bg-slate-700 rounded"><p class="font-bold">${index + 1}. ${q.question}</p><p class="text-sm text-green-600">정답: ${q.answer}</p><p class="text-xs subtext mt-1">해설: ${q.explanation}</p></div>
+                `).join('');
+            }
+            document.getElementById('bookmark-modal').classList.remove('hidden');
+        }
+        
+// 2. 챕터 선택 UI 함수
+async function showChapterSelect(themeKey) {
+    loadingSpinner.classList.remove('hidden');
+    try {
+        const response = await fetch(quizInfo[themeKey].file);
+        const chapters = await response.json(); // [{chapter, quizzes: [...]}, ...]
+        const chapterModal = document.getElementById('chapter-modal');
+        const chapterList = document.getElementById('chapter-list');
+        chapterList.innerHTML = '';
+        chapters.forEach((ch, idx) => {
+            const btn = document.createElement('button');
+            btn.className = 'w-full bg-slate-200 dark:bg-slate-600 dark:hover:bg-slate-500 button-custom rounded-lg p-4 mb-2 font-bold hover:bg-slate-300';
+            btn.innerText = ch.chapter;
+            btn.addEventListener('click', () => {
+                chapterModal.classList.add('hidden');
+                startQuizWithChapter(ch.quizzes, themeKey, ch.chapter);
+            });
+            chapterList.appendChild(btn);
+        });
+        chapterModal.classList.remove('hidden');
+    } catch (e) {
+        alert('챕터 정보를 불러올 수 없습니다.');
+    } finally {
+        loadingSpinner.classList.add('hidden');
+    }
+}
+
+// 마이페이지 UI 업데이트 및 칭호 목록 생성
+function showMyPage() {
+    const currentTitleKey = gameState.settings.representativeTitle;
+
+    document.getElementById('nickname-input').value = gameState.nickname;
+
+    const titleListContainer = document.getElementById('title-list');
+    titleListContainer.innerHTML = '';
+
+    for (const levelKey in titleInfo) {
+        const title = titleInfo[levelKey];
+        const isUnlocked = gameState.level >= levelKey;
+        const isSelected = Number(levelKey) === Number(currentTitleKey);
+        const element = document.createElement('div');
+        
+        // 획득 여부에 따라 스타일 분기
+        element.className = `p-3 rounded-lg flex items-center justify-between ${isUnlocked ? (isSelected ? 'border-2 border-blue-500' : 'border-2 border-transparent') : 'opacity-50'}`;
+
+        let buttonHtml = '';
+        if (isUnlocked) {
+            buttonHtml = `<button data-title-key="${levelKey}" class="set-title-btn ml-4 px-3 py-1 rounded-lg text-xs font-bold ${isSelected ? 'bg-gray-400 text-white cursor-not-allowed' : 'bg-blue-500 text-white hover:bg-blue-600'}">${isSelected ? '선택됨' : '선택'}</button>`;
+        } else {
+            buttonHtml = `<div class="ml-4 px-3 py-1 rounded-lg text-xs font-bold bg-slate-500 text-white">Lv.${levelKey} 달성</div>`;
+        }
+
+        element.innerHTML = `
+                <div>
+                    <div class="font-bold">${title.name}</div>
+                    <div class="text-xs subtext">${title.description}</div>
+                </div>
+                ${buttonHtml}`;
+        titleListContainer.appendChild(element);
+    }
+
+    document.getElementById('mypage-modal').classList.remove('hidden');
+}
+
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadGameState();
+            applySettings();
+            updateMainUI();
+
+            // BGM 초기화 및 재생
+            document.body.addEventListener('click', () => {
+                if (!isBgmInitialized) {
+                    Tone.start();
+                    manageBgm();
+                    isBgmInitialized = true;
+                }
+            }, { once: true });
+
+            document.getElementById('start-quiz-menu-btn').addEventListener('click', () => {
+                document.getElementById('quiz-mode-container').classList.toggle('hidden');
+            });
+
+            document.getElementById('notes-btn').addEventListener('click', () => {
+                document.getElementById('notes-modal').classList.remove('hidden');
+                showNotes();
+            });
+
+            document.getElementById('theme-select-btn').addEventListener('click', () => document.getElementById('theme-modal').classList.remove('hidden'));
+            document.getElementById('settings-btn').addEventListener('click', () => document.getElementById('settings-modal').classList.remove('hidden'));
+            document.getElementById('ox-quiz-btn').addEventListener('click', startOXQuiz);
+            document.getElementById('mypage-btn').addEventListener('click', showMyPage);
+            document.getElementById('daily-quiz-btn').addEventListener('click', startDailyQuiz);
+
+            document.querySelectorAll('.modal-close-btn').forEach(btn => btn.addEventListener('click', () => btn.closest('.fixed, .fade-in').classList.add('hidden')));
+            window.addEventListener('click', (e) => { if (e.target.classList.contains('fixed')) e.target.classList.add('hidden'); });
+
+            document.querySelectorAll('.theme-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const themeKey = btn.dataset.theme;
+                    if (quizInfo[themeKey]) {
+                        document.getElementById('theme-modal').classList.add('hidden');
+                        showChapterSelect(themeKey);
+                    }
+                });
+            });
+
+            document.getElementById('nickname-save-btn').addEventListener('click', () => {
+                const newNickname = document.getElementById('nickname-input').value.trim();
+                if (newNickname && newNickname.length > 0) {
+                    gameState.nickname = newNickname;
+                    saveGameState();
+                    updateMainUI();
+                    alert('닉네임이 저장되었습니다.');
+                } else {
+                    alert('닉네임은 비워둘 수 없습니다.');
+                }
+            });
+
+            document.getElementById('show-bookmarks-btn').addEventListener('click', showBookmarks);
+
+            document.getElementById('title-list').addEventListener('click', (e) => {
+                const target = e.target.closest('.set-title-btn');
+                if (target && !target.disabled) {
+                    gameState.settings.representativeTitle = Number(target.dataset.titleKey);
+                    saveGameState();
+                    updateMainUI();
+                    showMyPage();
+                }
+            });
+
+            notesContent.addEventListener('click', (e) => {
+                const deleteBtn = e.target.closest('.delete-note-btn');
+                if (deleteBtn) {
+                    const indexToRemove = parseInt(deleteBtn.dataset.index, 10);
+                    gameState.incorrectQuizzes.splice(indexToRemove, 1);
+                    saveGameState();
+                    showNotes();
+                }
+            });
+
+            document.getElementById('retry-notes-btn').addEventListener('click', () => {
+                const reviewQuizzes = shuffleArray([...gameState.incorrectQuizzes]).slice(0, 10);
+                if (reviewQuizzes.length > 0) {
+                    document.getElementById('notes-modal').classList.add('hidden');
+                    initializeQuiz('review', reviewQuizzes);
+                }
+            });
+
+            nextBtn.addEventListener('click', () => {
+                explanationWrapper.classList.add('hidden');
+                currentQuizIndex++;
+                if (currentQuizIndex < currentQuizData.length) {
+                    loadQuiz();
+                } else {
+                    showResults();
+                }
+            });
+
+            restartBtn.addEventListener('click', () => {
+                const themeKey = quizThemeTitle.dataset.themeKey;
+                if (themeKey === 'daily') startDailyQuiz();
+                else if (themeKey === 'review') {
+                    const reviewQuizzes = shuffleArray([...gameState.incorrectQuizzes]).slice(0, 10);
+                    if (reviewQuizzes.length > 0) initializeQuiz('review', reviewQuizzes);
+                    else showScreen('main-screen');
+                } else if (themeKey === 'ox') startOXQuiz();
+                else showChapterSelect(themeKey);
+            });
+
+            homeBtn.addEventListener('click', () => showScreen('main-screen'));
+            bookmarkBtn.addEventListener('click', () => toggleBookmark(currentQuizData[currentQuizIndex]));
+
+            const darkModeToggle = document.getElementById('dark-mode-toggle');
+            darkModeToggle.addEventListener('change', () => {
+                gameState.settings.darkMode = darkModeToggle.checked;
+                saveGameState();
+                applySettings();
+            });
+
+            const soundToggle = document.getElementById('sound-toggle');
+            soundToggle.addEventListener('change', () => {
+                gameState.settings.soundEnabled = soundToggle.checked;
+                saveGameState();
+            });
+
+            const bgmToggle = document.getElementById('bgm-toggle');
+            bgmToggle.addEventListener('change', () => {
+                gameState.settings.bgmEnabled = bgmToggle.checked;
+                saveGameState();
+                manageBgm();
+            });
+
+            const fontSizeControls = document.getElementById('font-size-controls');
+            fontSizeControls.addEventListener('click', (e) => {
+                if (e.target.tagName === 'BUTTON') {
+                    gameState.settings.fontSize = e.target.dataset.size;
+                    saveGameState();
+                    applySettings();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
